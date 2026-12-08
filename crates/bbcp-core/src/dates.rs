@@ -344,6 +344,11 @@ pub fn date_from_filename(path: &Path) -> Option<String> {
     )
     .ok()?;
     let re_date = Regex::new(r"(?P<y>\d{4})[-_.](?P<m>\d{2})[-_.](?P<d>\d{2})").ok()?;
+    // Messenger names without a separator: IMG-20210509-WA0094, VID-20181223-WA0056.
+    // The 19/20 prefix and the digit boundaries keep IDs and counters out.
+    let re_date8 =
+        Regex::new(r"(?:^|[^0-9])(?P<y>(?:19|20)\d{2})(?P<m>\d{2})(?P<d>\d{2})(?:[^0-9]|$)")
+            .ok()?;
 
     for re in [&re_full, &re_compact, &re_digits] {
         if let Some(c) = re.captures(&name) {
@@ -352,9 +357,11 @@ pub fn date_from_filename(path: &Path) -> Option<String> {
             }
         }
     }
-    if let Some(c) = re_date.captures(&name) {
-        if let Some(ts) = build(c) {
-            return Some(format!("{} 00:00:00", &ts[..10]));
+    for re in [&re_date, &re_date8] {
+        if let Some(c) = re.captures(&name) {
+            if let Some(ts) = build(c) {
+                return Some(ts);
+            }
         }
     }
     None
