@@ -7,7 +7,7 @@ use bbcp_core::dates;
 use bbcp_core::imagehash;
 use bbcp_core::model::{FileRow, MediaKind};
 use bbcp_core::quality;
-use bbcp_core::store::{ScanEntry, Store};
+use bbcp_core::store::{MetaUpdate, ScanEntry, Store};
 use bbcp_core::verify;
 
 fn tmpdir(tag: &str) -> PathBuf {
@@ -313,6 +313,76 @@ fn plan_never_merges_members_without_content_hash() {
     let stats = bbcp_core::plan::build_plan(&mut store, &cfg).unwrap();
     assert_eq!(stats.import, 2, "both files must be imported");
     assert_eq!(stats.external_dup, 0, "an unhashed file is not a duplicate");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn plan_does_not_upgrade_identical_bytes() {
+    let dir = tmpdir("plan-no-upgrade");
+    let (cfg, source) = config_with_source(&dir);
+    let mut store = Store::open(&cfg.paths.db).unwrap();
+    store.sync_roots(&cfg.roots).unwrap();
+    let album = store.root_id("album").unwrap();
+    let src_root = store.root_id("source").unwrap();
+    store
+        .upsert_scan(
+            album,
+            &[ScanEntry {
+                path: cfg.album.join("2024/2024-01-01/x.mp4"),
+                rel_path: "2024/2024-01-01/x.mp4".into(),
+                media: MediaKind::Video,
+                size: 1000,
+                mtime: 1,
+            }],
+        )
+        .unwrap();
+    store
+        .upsert_scan(
+            src_root,
+            &[ScanEntry {
+                path: source.join("x.mp4"),
+                rel_path: "x.mp4".into(),
+                media: MediaKind::Video,
+                size: 1000,
+                mtime: 2,
+            }],
+        )
+        .unwrap();
+    let a = store
+        .file_by_path(&cfg.album.join("2024/2024-01-01/x.mp4"))
+        .unwrap()
+        .unwrap();
+    let s = store.file_by_path(&source.join("x.mp4")).unwrap().unwrap();
+    // Same bytes. The source has probe metadata, the album copy does not, so a
+    // naive quality comparison would call the source an upgrade even though it
+    // is the very same file.
+    store.set_sha256(a.id, "sha-same").unwrap();
+    store.set_sha256(s.id, "sha-same").unwrap();
+    store
+        .set_meta(
+            s.id,
+            &MetaUpdate {
+                width: Some(1920),
+                height: Some(1080),
+                duration: Some(10.0),
+                bitrate: Some(10_000_000),
+                codec: Some("h264".into()),
+                status: Some("ok".into()),
+                error: None,
+            },
+        )
+        .unwrap();
+    store
+        .insert_group(
+            bbcp_core::model::GroupKind::VideoExact,
+            "key",
+            &[(a.id, "best"), (s.id, "duplicate")],
+        )
+        .unwrap();
+
+    let stats = bbcp_core::plan::build_plan(&mut store, &cfg).unwrap();
+    assert_eq!(stats.upgrade, 0, "identical bytes are not an upgrade");
+    assert_eq!(stats.external_covered, 1);
     std::fs::remove_dir_all(dir).ok();
 }
 

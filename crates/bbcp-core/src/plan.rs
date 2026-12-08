@@ -320,10 +320,19 @@ fn plan_class(
     }
     album_members.clear();
 
-    // Among source members, the best one may improve the album copy.
+    // Among source members, the best one may improve the album copy. Inside an
+    // exact class the bytes are identical, so an "upgrade" would only rewrite
+    // the same content (and an album copy without probe metadata would look
+    // worse than its own source). Skip it when both hashes match.
     let upgrade = sources
         .iter()
         .copied()
+        .filter(
+            |s| match (s.sha256.as_deref(), best_album.sha256.as_deref()) {
+                (Some(a), Some(b)) => a != b,
+                _ => true,
+            },
+        )
         .filter(|s| quality::materially_better(s, best_album, ratio))
         .max_by_key(|s| quality::score(s));
 
