@@ -350,6 +350,20 @@ pub fn date_from_filename(path: &Path) -> Option<String> {
         Regex::new(r"(?:^|[^0-9])(?P<y>(?:19|20)\d{2})(?P<m>\d{2})(?P<d>\d{2})(?:[^0-9]|$)")
             .ok()?;
 
+    // Telegram videos: VID_<chat>_<YYMMDD>_<seq>. Checked first because the
+    // chat id is a long digit run that the generic patterns would read as a
+    // compact timestamp. The century is explicit.
+    let re_telegram =
+        Regex::new(r"(?:^|[^0-9])VID_\d+_(?P<y>\d{2})(?P<m>\d{2})(?P<d>\d{2})_\d+").ok()?;
+    if let Some(c) = re_telegram.captures(&name) {
+        let y = 2000 + c.name("y")?.as_str().parse::<i32>().ok()?;
+        let m = c.name("m")?.as_str().parse::<u32>().ok()?;
+        let d = c.name("d")?.as_str().parse::<u32>().ok()?;
+        if let Some(date) = NaiveDate::from_ymd_opt(y, m, d) {
+            return Some(format!("{} 00:00:00", date.format("%Y-%m-%d")));
+        }
+    }
+
     for re in [&re_full, &re_compact, &re_digits] {
         if let Some(c) = re.captures(&name) {
             if let Some(ts) = build(c) {
@@ -362,6 +376,17 @@ pub fn date_from_filename(path: &Path) -> Option<String> {
             if let Some(ts) = build(c) {
                 return Some(ts);
             }
+        }
+    }
+
+    // Non-padded stamps written by some Android apps: 2019-3-6-19-14-9.
+    let re_sparse = Regex::new(
+        r"(?P<y>(?:19|20)\d{2})-(?P<m>\d{1,2})-(?P<d>\d{1,2})-(?P<H>\d{1,2})-(?P<M>\d{1,2})-(?P<S>\d{1,2})",
+    )
+    .ok()?;
+    if let Some(c) = re_sparse.captures(&name) {
+        if let Some(ts) = build(c) {
+            return Some(ts);
         }
     }
     None
