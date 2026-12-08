@@ -127,6 +127,10 @@ Style rules:
 
 1. **Preflight**: `./scripts/preflight.sh`, `bbcp doctor`, stop
    ownCloud/Syncthing, and confirm with the user that two backups exist.
+   Stopping the client protects the album while planning, but it does **not**
+   make deletions stick: anything deleted while sync is stopped comes back
+   from the server on resume (see §7). Do the deletions with the client
+   running once the plan is confirmed.
 2. **Inventory**: `scan`, `sidecars`, `probe`, `fingerprint`, `hash`, `group`,
    `dates`.
 3. **Plan**: `plan`; review counts and bytes. If something looks wrong, fix
@@ -166,6 +170,12 @@ to.
   `import_dump_days`.
 * **Quarantine collisions**: two roots can share the same relative path. They
   are errors, not something to overwrite silently.
+* **Deleting with the sync client stopped**: the deletion never reaches the
+  server, so the next sync run downloads the tree again. In the Irene library
+  111 GB came back and the disk went from 151 GB free to 39 GB. Delete with
+  the client running and confirm `REMOVE ... 204 Success` in
+  `.owncloudsync.log` before trusting the freed space. Verify the restored
+  copies against the album manifest first: they should all be byte-identical.
 
 ## 8. Documentation and skill
 

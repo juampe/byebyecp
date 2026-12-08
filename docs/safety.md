@@ -130,7 +130,10 @@ operations stay, and the run can be repeated.
 
 0. Two independent backups exist, outside the album and on separate media.
    Nothing checks this for you; decide it before you start.
-1. Stop ownCloud/Syncthing/Drive before moving album files.
+1. Stop ownCloud/Syncthing/Drive before moving album files. A deletion that
+   must also free space on the server has to be made with the client running:
+   deleting while sync is stopped leaves the server copy in place, and the
+   tree comes back on the next run.
 2. Keep the database and quarantine on a local filesystem.
 3. Run `plan` and the dry-run `apply` and read the numbers.
 4. Run `verify` before any `delete`.

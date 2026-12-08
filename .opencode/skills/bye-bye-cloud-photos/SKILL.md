@@ -42,6 +42,8 @@ external scripts.
 7. **Do not touch documents, ROMs or anything that is not image/video.**
 8. **The database must be on a local filesystem.** Never on 9p/NFS/FUSE.
 9. **Stop file sync** (ownCloud, Syncthing, Drive) while moving album files.
+   Deletions that must also free space on the server have to be made with the
+   client running, or the server restores the tree on the next run.
 
 ## 0. Preflight
 

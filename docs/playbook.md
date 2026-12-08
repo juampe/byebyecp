@@ -21,7 +21,10 @@ Principles:
 3. **Do not assume the album is the best copy.** Higher-resolution versions may
    exist in temporary folders.
 4. **Record before acting.** Every phase leaves TSV manifests and journals.
-5. **Stop sync** (ownCloud, Syncthing, Drive) while moving album files.
+5. **Stop sync** (ownCloud, Syncthing, Drive) while moving album files. When
+   the goal is also to free space on the server, delete with the client
+   running: a deletion made while sync is stopped is not propagated, and the
+   server downloads the tree again on resume.
 6. **The database lives on a local filesystem**, never on 9p, NFS or FUSE.
 
 ## 1. Environment
