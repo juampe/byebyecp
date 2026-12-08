@@ -107,7 +107,7 @@ bbcp scan                 # all roots; --prune removes disappeared rows
 bbcp sidecars             # Takeout JSON -> sidecars table
 bbcp probe --workers 16   # video metadata (ffprobe)
 bbcp fingerprint --workers 16
-bbcp hash --workers 16    # SHA-256 only for videos with a repeated size
+bbcp hash --workers 16    # SHA-256 for images/videos with a repeated size
 bbcp group --reset
 bbcp dates
 ```
@@ -269,6 +269,7 @@ Every journal TSV has `source`, `target`, `backup`, `status`.
 | Huge image group | degenerate hashes | there is no transitive closure; raise `min_popcount` |
 | Many `keep_distinct` | bursts or recompressed copies | inspect MAD with `bbcp compare A B` |
 | Videos not grouped | sizes differ or `hash` missing | `bbcp hash --all` |
+| Fewer duplicates than expected | images not hashed, flat hashes outside a group | `bbcp hash --all && bbcp plan` |
 | `apply` says "reference is not present" | stale plan or deleted reference | `bbcp scan --prune && bbcp plan` |
 | Quarantine collision | two roots share a relative path | inspect and resolve manually |
 | Google has no candidates | unmatched sidecars or plan not built | `bbcp sidecars && bbcp plan` |

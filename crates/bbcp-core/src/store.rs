@@ -424,12 +424,15 @@ impl Store {
         Ok(rows)
     }
 
-    /// Videos with a duplicate size somewhere else: the only ones that can
-    /// possibly be byte-identical, so the only ones worth hashing in full.
+    /// Media files that share their size with another file of the same kind:
+    /// the only ones that can possibly be byte-identical, so the only ones
+    /// worth hashing in full. Images need this as much as videos: the
+    /// perceptual triple groups similar files, not identical ones.
     pub fn hash_candidates(&self) -> Result<Vec<FileRow>> {
         let sql = format!(
-            "{} WHERE f.media='video' AND f.sha256 IS NULL AND f.size IN (
-                SELECT size FROM files WHERE media='video' GROUP BY size HAVING COUNT(*) > 1
+            "{} WHERE f.media IN ('image','video') AND f.sha256 IS NULL AND f.size IN (
+                SELECT size FROM files other
+                WHERE other.media=f.media GROUP BY size HAVING COUNT(*) > 1
              ) ORDER BY f.id",
             FILE_SELECT
         );
@@ -534,6 +537,17 @@ impl Store {
         self.con.execute(
             "UPDATE files SET capture_ts=?, capture_source=? WHERE id=?",
             params![ts, source, id],
+        )?;
+        Ok(())
+    }
+
+    /// Forget a stored date that no longer validates (a sentinel or a
+    /// configured dump day). Without this the invalid value survives `dates`
+    /// and reaches the plan.
+    pub fn clear_date(&mut self, id: i64) -> Result<()> {
+        self.con.execute(
+            "UPDATE files SET capture_ts=NULL, capture_source='none' WHERE id=?",
+            params![id],
         )?;
         Ok(())
     }

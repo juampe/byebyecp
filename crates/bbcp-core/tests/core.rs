@@ -62,6 +62,7 @@ fn filename_dates_are_parsed() {
         ("2021-08-07 08.18.41.jpg", "2021-08-07 08:18:41"),
         ("2021-08-07_08-18-41.png", "2021-08-07 08:18:41"),
         ("IMG_20210807_081841.jpg", "2021-08-07 08:18:41"),
+        ("lv_0_20250119151750~3.mp4", "2025-01-19 15:17:50"),
         ("PXL_20210807_081841123.mp4", "2021-08-07 08:18:41"),
         ("2021.08.07.jpg", "2021-08-07 00:00:00"),
     ];
@@ -73,6 +74,10 @@ fn filename_dates_are_parsed() {
         );
     }
     assert!(dates::date_from_filename(Path::new("random.jpg")).is_none());
+    assert!(
+        dates::date_from_filename(Path::new("123456789012345678.jpg")).is_none(),
+        "digits inside a longer number are not a date"
+    );
 }
 
 #[test]
@@ -97,6 +102,11 @@ fn folder_dates_skip_import_dumps() {
     assert_eq!(
         dates::date_from_relpath("2024/2024-05-01/x.jpg", &cfg).as_deref(),
         Some("2024-05-01 12:00:00")
+    );
+    assert_eq!(
+        dates::date_from_relpath("1980/1980-01-01/x.jpg", &cfg).as_deref(),
+        None,
+        "sentinel folders are not dates"
     );
     std::fs::remove_dir_all(dir).ok();
 }
@@ -185,6 +195,196 @@ fn store_roundtrip_and_groups() {
         .unwrap();
     let updated = store.file(a.id).unwrap().unwrap();
     assert_eq!(updated.phash.as_deref(), Some("aaaaaaaaaaaaaaaa"));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+fn config_with_source(dir: &Path) -> (Config, PathBuf) {
+    let album = dir.join("album");
+    let source = dir.join("source");
+    let path = dir.join("bbcp.toml");
+    let mut text = example_config(&album);
+    text.push_str(&format!(
+        "\n[[roots]]\nlabel = \"source\"\npath = \"{}\"\nkind = \"source\"\n",
+        source.display()
+    ));
+    std::fs::write(&path, text).unwrap();
+    (Config::load(&path).unwrap(), source)
+}
+
+#[test]
+fn plan_only_discards_byte_identical_members() {
+    let dir = tmpdir("plan-exact");
+    let (cfg, source) = config_with_source(&dir);
+    let mut store = Store::open(&cfg.paths.db).unwrap();
+    store.sync_roots(&cfg.roots).unwrap();
+    let root = store.root_id("source").unwrap();
+    let entries = vec![
+        ScanEntry {
+            path: source.join("a.jpg"),
+            rel_path: "a.jpg".into(),
+            media: MediaKind::Image,
+            size: 100,
+            mtime: 1,
+        },
+        ScanEntry {
+            path: source.join("b.jpg"),
+            rel_path: "b.jpg".into(),
+            media: MediaKind::Image,
+            size: 200,
+            mtime: 2,
+        },
+    ];
+    store.upsert_scan(root, &entries).unwrap();
+    let a = store.file_by_path(&source.join("a.jpg")).unwrap().unwrap();
+    let b = store.file_by_path(&source.join("b.jpg")).unwrap().unwrap();
+    // Same perceptual triple, different bytes and sizes: looks like a pair but
+    // is not the same file, so both must survive.
+    for id in [a.id, b.id] {
+        store
+            .set_fingerprint(
+                id,
+                &bcp_hash("aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", "cccccccccccccccc"),
+            )
+            .unwrap();
+    }
+    store.set_sha256(a.id, "sha-a").unwrap();
+    store.set_sha256(b.id, "sha-b").unwrap();
+    store
+        .insert_group(
+            bbcp_core::model::GroupKind::ImageExact,
+            "key",
+            &[(a.id, "best"), (b.id, "duplicate")],
+        )
+        .unwrap();
+
+    let stats = bbcp_core::plan::build_plan(&mut store, &cfg).unwrap();
+    assert_eq!(stats.import, 2, "both files must be imported");
+    assert_eq!(stats.external_dup, 0, "nothing is a duplicate here");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn plan_never_merges_members_without_content_hash() {
+    let dir = tmpdir("plan-unhashed");
+    let (cfg, source) = config_with_source(&dir);
+    let mut store = Store::open(&cfg.paths.db).unwrap();
+    store.sync_roots(&cfg.roots).unwrap();
+    let root = store.root_id("source").unwrap();
+    let entries = vec![
+        ScanEntry {
+            path: source.join("a.jpg"),
+            rel_path: "a.jpg".into(),
+            media: MediaKind::Image,
+            size: 100,
+            mtime: 1,
+        },
+        ScanEntry {
+            path: source.join("b.jpg"),
+            rel_path: "b.jpg".into(),
+            media: MediaKind::Image,
+            size: 200,
+            mtime: 2,
+        },
+    ];
+    store.upsert_scan(root, &entries).unwrap();
+    let a = store.file_by_path(&source.join("a.jpg")).unwrap().unwrap();
+    let b = store.file_by_path(&source.join("b.jpg")).unwrap().unwrap();
+    for id in [a.id, b.id] {
+        store
+            .set_fingerprint(
+                id,
+                &bcp_hash("aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", "cccccccccccccccc"),
+            )
+            .unwrap();
+    }
+    // Only one member was hashed: there is no proof of equality, so the
+    // unhashed member must never be discarded.
+    store.set_sha256(a.id, "sha-a").unwrap();
+    store
+        .insert_group(
+            bbcp_core::model::GroupKind::ImageExact,
+            "key",
+            &[(a.id, "best"), (b.id, "duplicate")],
+        )
+        .unwrap();
+
+    let stats = bbcp_core::plan::build_plan(&mut store, &cfg).unwrap();
+    assert_eq!(stats.import, 2, "both files must be imported");
+    assert_eq!(stats.external_dup, 0, "an unhashed file is not a duplicate");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn plan_deduplicates_ungrouped_identical_content() {
+    let dir = tmpdir("plan-sha");
+    let (cfg, source) = config_with_source(&dir);
+    let mut store = Store::open(&cfg.paths.db).unwrap();
+    store.sync_roots(&cfg.roots).unwrap();
+    let root = store.root_id("source").unwrap();
+    let entries = vec![
+        ScanEntry {
+            path: source.join("a.jpg"),
+            rel_path: "a.jpg".into(),
+            media: MediaKind::Image,
+            size: 100,
+            mtime: 1,
+        },
+        ScanEntry {
+            path: source.join("b.jpg"),
+            rel_path: "b.jpg".into(),
+            media: MediaKind::Image,
+            size: 100,
+            mtime: 2,
+        },
+    ];
+    store.upsert_scan(root, &entries).unwrap();
+    let a = store.file_by_path(&source.join("a.jpg")).unwrap().unwrap();
+    let b = store.file_by_path(&source.join("b.jpg")).unwrap().unwrap();
+    // Flat images never reach a perceptual group but can still be identical.
+    store.set_sha256(a.id, "sha-same").unwrap();
+    store.set_sha256(b.id, "sha-same").unwrap();
+
+    let stats = bbcp_core::plan::build_plan(&mut store, &cfg).unwrap();
+    assert_eq!(stats.import, 1);
+    assert_eq!(stats.external_dup, 1);
+    let dup = store.plan_of(b.id).unwrap().unwrap();
+    assert_eq!(dup.reference_id, Some(a.id));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn fill_dates_drops_stored_sentinels() {
+    let dir = tmpdir("dates-clear");
+    let cfg = config(&dir);
+    let mut store = Store::open(&cfg.paths.db).unwrap();
+    store.sync_roots(&cfg.roots).unwrap();
+    let root = store.root_id("album").unwrap();
+    store
+        .upsert_scan(
+            root,
+            &[ScanEntry {
+                path: cfg.album.join("1980/1980-01-01/a.jpg"),
+                rel_path: "1980/1980-01-01/a.jpg".into(),
+                media: MediaKind::Image,
+                size: 10,
+                mtime: 1,
+            }],
+        )
+        .unwrap();
+    let f = store
+        .file_by_path(&cfg.album.join("1980/1980-01-01/a.jpg"))
+        .unwrap()
+        .unwrap();
+    store
+        .set_date(f.id, "1980-01-01 12:00:00", "folder")
+        .unwrap();
+
+    dates::fill_dates(&mut store, &cfg).unwrap();
+    let updated = store.file(f.id).unwrap().unwrap();
+    assert_eq!(
+        updated.capture_ts, None,
+        "an invalid stored date must not survive"
+    );
     std::fs::remove_dir_all(dir).ok();
 }
 

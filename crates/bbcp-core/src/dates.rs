@@ -234,6 +234,9 @@ pub fn fill_dates(store: &mut Store, cfg: &Config) -> Result<DateStats> {
             if valid_date(existing, cfg) {
                 continue;
             }
+            // The stored date is a sentinel or a dump day: drop it before
+            // looking for a better one, never keep it as a fallback.
+            store.clear_date(f.id)?;
         }
         let own = by_file.get(&f.id).cloned();
         if let Some(ts) = own {
@@ -333,9 +336,16 @@ pub fn date_from_filename(path: &Path) -> Option<String> {
     let re_compact =
         Regex::new(r"(?P<y>\d{4})(?P<m>\d{2})(?P<d>\d{2})[_-](?P<H>\d{2})(?P<M>\d{2})(?P<S>\d{2})")
             .ok()?;
+    // 14 consecutive digits, as written by some camera apps and editors
+    // (`lv_0_20250119151750~3.mp4`). Digits are required on both sides so a
+    // longer number is not read as a date.
+    let re_digits = Regex::new(
+        r"(?:^|[^0-9])(?P<y>\d{4})(?P<m>\d{2})(?P<d>\d{2})(?P<H>\d{2})(?P<M>\d{2})(?P<S>\d{2})(?:[^0-9]|$)",
+    )
+    .ok()?;
     let re_date = Regex::new(r"(?P<y>\d{4})[-_.](?P<m>\d{2})[-_.](?P<d>\d{2})").ok()?;
 
-    for re in [&re_full, &re_compact] {
+    for re in [&re_full, &re_compact, &re_digits] {
         if let Some(c) = re.captures(&name) {
             if let Some(ts) = build(c) {
                 return Some(ts);
@@ -356,6 +366,11 @@ pub fn date_from_relpath(rel: &str, cfg: &Config) -> Option<String> {
     let re = Regex::new(r"^(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})$").ok()?;
     for part in &parts {
         if cfg.rules.import_dump_days.iter().any(|d| part == d) {
+            continue;
+        }
+        // A sentinel folder (1970/1980) is not a date: it is the export's
+        // placeholder, and importing it would scatter files into a fake year.
+        if cfg.rules.ignore_dates.iter().any(|d| part == d) {
             continue;
         }
         if let Some(c) = re.captures(part) {

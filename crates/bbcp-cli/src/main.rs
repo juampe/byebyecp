@@ -405,14 +405,14 @@ fn hash_cmd(cfg: &Config, all: bool, workers: usize) -> Result<()> {
     let mut store = store(cfg)?;
     let rows = if all {
         store
-            .videos()?
+            .media()?
             .into_iter()
             .filter(|f| f.sha256.is_none())
             .collect::<Vec<_>>()
     } else {
         store.hash_candidates()?
     };
-    println!("hashing {} videos", rows.len());
+    println!("hashing {} files", rows.len());
     let results: Vec<_> = pool(workers)?.install(|| {
         rows.par_iter()
             .map(|f| (f.id, hash::sha256_file(&f.path)))

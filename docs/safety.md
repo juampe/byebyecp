@@ -8,7 +8,7 @@ verification layers and the failure modes the design defends against.
 
 | Risk | Where it comes from | Mitigation |
 |---|---|---|
-| Two different photos are treated as duplicates | burst frames, flat images, screenshot pairs | triple hash + popcount gate + aspect gate + pixel MAD |
+| Two different photos are treated as duplicates | burst frames, flat images, screenshot pairs | triple hash + popcount gate + aspect gate + SHA-256 split before dropping anything + pixel MAD |
 | A video is deleted because it "looks" the same | same duration/resolution, different content | SHA-256 for exact matches; frame comparison for re-encodes; duplicates kept unless verified |
 | A copy is deleted before the replacement is written | crash or ordering bug | additive phase first, quarantine second, journal last |
 | The album copy is worse than a source copy | import/export history | quality ranking; material-upgrade threshold |
@@ -23,6 +23,13 @@ Explicit non-goals: defending against a malicious user with write access to the
 inventory, encrypting the quarantine, or syncing with the cloud provider's API.
 
 ## 2. Layers of verification
+
+A copy is only ever dropped when it is **byte-identical** to one that survives.
+Before planning any `external_dup`, `external_covered` or `delete`, the group is
+split by SHA-256 and each class is decided on its own (D19). The perceptual
+layer decides *what to compare*; the content hash decides *what may be
+dropped*. Files that never reach a group (flat images, screenshots) are
+deduplicated by SHA-256 as well.
 
 Before an image is marked `delete` or `upgrade`:
 

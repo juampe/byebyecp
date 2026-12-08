@@ -45,6 +45,9 @@ are equivalence classes of the exact key, no chaining.
 **Also rejected.** A single hash with a distance threshold: more false
 positives, and the threshold becomes a guessing game.
 
+The triple is a *grouping* signal, never proof of identity: since D19 the plan
+splits every group by SHA-256 before dropping a copy.
+
 ## D4 — Popcount and aspect-ratio gates
 
 **Decision.** Reject hashes with fewer than 12 set bits; reject groups whose
@@ -228,3 +231,30 @@ must not be able to claim they were not warned, and the maintainers must not
 carry the consequences of a run they did not perform. The disclaimer also names
 the non-limitable cases (wilful misconduct, gross negligence, mandatory
 consumer rights) so it is honest rather than theatrical.
+
+## D19 — Only byte-identical members are dropped; the plan splits groups by SHA-256
+
+**Decision.** `bbcp hash` hashes images as well as videos (size-collision
+candidates by default, `--all` for the whole library). `plan` partitions every
+perceptual group by `sha256` and assigns `delete`/`upgrade`/
+`external_covered`/`external_dup` only inside a class of byte-identical files.
+Files that never reach a group because their hashes are too flat are
+deduplicated by SHA-256 too. A member without a hash is never merged with
+anyone: its content is unknown, so it falls through to the ungrouped pass and
+is imported.
+
+**Why.** In a real 37 000-file library, 37 perceptual groups contained members
+with different byte sizes (one pair was 254 KB against 2.4 MB) and 364
+byte-identical pairs lived outside any group because their hashes were flat.
+Trusting the triple as "the same photo" would have dropped 16 files with unique
+content, and duplicated hundreds more. Bytes are the only evidence cheap enough
+to prove identity without decoding, and they are already computed by `apply`.
+
+**Rejected.** Treating "MAD below threshold" inside a group as duplicate: it
+saves a few re-encoded files but cannot tell a burst frame or an edit from a
+copy, and turns deletion into a tolerance. Replacing a copy with a better
+encode is `upgrade`, a separate action with its own verification.
+
+**Cost.** Reading every image once. On a 26 GB library with 12 workers it took
+about a minute; the size-collision filter keeps it proportional to real
+duplicates, and `--all` remains available for a first pass.

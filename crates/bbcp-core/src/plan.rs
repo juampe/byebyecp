@@ -93,137 +93,66 @@ pub fn build_plan(store: &mut Store, cfg: &Config) -> Result<PlanStats> {
         if members.len() < 2 {
             continue;
         }
-        for m in &members {
-            grouped.insert(m.id);
-        }
-
-        let mut album_members: Vec<&FileRow> = members
-            .iter()
-            .copied()
-            .filter(|f| f.root == album)
-            .collect();
-        let mut sources: Vec<&FileRow> = members
-            .iter()
-            .copied()
-            .filter(|f| f.root != album)
-            .collect();
-
-        if album_members.is_empty() {
-            // No copy in the album yet: import the best, purge the rest.
-            let best = quality::best_of(&members).expect("non-empty group");
-            let target = album_target(
-                &album_dir,
-                best.capture_ts.as_deref(),
-                best.id,
-                &extension(best),
-            );
-            actions.insert(
-                best.id,
-                PlannedAction {
-                    file_id: best.id,
-                    action: Action::Import,
-                    group_key: Some(group.key.clone()),
-                    reference_id: None,
-                    target_path: Some(target.clone()),
-                    bytes: best.size,
-                    reason: format!("unique best copy of a {}-member group", members.len()),
-                },
-            );
-            for m in members.iter().filter(|m| m.id != best.id) {
-                actions.insert(
-                    m.id,
-                    PlannedAction {
-                        file_id: m.id,
-                        action: Action::ExternalDup,
-                        group_key: Some(group.key.clone()),
-                        reference_id: Some(best.id),
-                        target_path: None,
-                        bytes: m.size,
-                        reason: format!("duplicate of {} (best copy imported)", best.id),
-                    },
-                );
+        // Perceptual equality is not content equality: two similar or
+        // recompressed files can share the hash triple and still differ. Only
+        // byte-identical members may be discarded, so the group is split by
+        // SHA-256 before anything is decided.
+        for class in exact_classes(&members) {
+            if class.len() < 2 {
+                // Alone in its content class: the fallback pass imports it and
+                // still deduplicates it by SHA-256.
+                continue;
             }
-            continue;
-        }
-
-        // Album copy exists: keep the best album member.
-        let best_album = quality::best_of(&album_members).expect("non-empty album group");
-        actions.insert(
-            best_album.id,
-            PlannedAction {
-                file_id: best_album.id,
-                action: Action::Keep,
-                group_key: Some(group.key.clone()),
-                reference_id: None,
-                target_path: None,
-                bytes: best_album.size,
-                reason: "best album copy of its exact group".into(),
-            },
-        );
-        for m in &album_members {
-            if m.id != best_album.id {
-                actions.insert(
-                    m.id,
-                    PlannedAction {
-                        file_id: m.id,
-                        action: Action::Delete,
-                        group_key: Some(group.key.clone()),
-                        reference_id: Some(best_album.id),
-                        target_path: None,
-                        bytes: m.size,
-                        reason: format!("exact duplicate of {}", best_album.id),
-                    },
-                );
+            for m in &class {
+                grouped.insert(m.id);
             }
-        }
-        album_members.clear();
-
-        // Among source members, the best one may improve the album copy.
-        let upgrade = sources
-            .iter()
-            .copied()
-            .filter(|s| quality::materially_better(s, best_album, ratio))
-            .max_by_key(|s| quality::score(s));
-
-        if let Some(better) = upgrade {
-            actions.insert(
-                better.id,
-                PlannedAction {
-                    file_id: better.id,
-                    action: Action::Upgrade,
-                    group_key: Some(group.key.clone()),
-                    reference_id: Some(best_album.id),
-                    target_path: Some(best_album.path.clone()),
-                    bytes: better.size,
-                    reason: quality::explain(better, best_album, ratio),
-                },
-            );
-            sources.retain(|s| s.id != better.id);
-        }
-
-        for m in &sources {
-            actions.insert(
-                m.id,
-                PlannedAction {
-                    file_id: m.id,
-                    action: Action::ExternalCovered,
-                    group_key: Some(group.key.clone()),
-                    reference_id: Some(best_album.id),
-                    target_path: None,
-                    bytes: m.size,
-                    reason: format!("exact duplicate of album copy {}", best_album.id),
-                },
-            );
+            plan_class(&mut actions, &class, &album, &album_dir, ratio, &group.key);
         }
     }
 
-    // Not part of any exact group: import media from source roots, keep the
-    // rest in place.
+    // Not part of any exact group (or alone in its content class): import
+    // media from source roots, keep the rest in place. Files whose SHA-256
+    // matches content that already survives are duplicates even when the
+    // perceptual grouping never saw them (flat images, screenshots, renames).
+    let mut content_owner: HashMap<&str, i64> = HashMap::new();
+    for action in actions.values() {
+        if matches!(
+            action.action,
+            Action::Import | Action::Keep | Action::Upgrade
+        ) {
+            if let Some(file) = by_id.get(&action.file_id) {
+                if let Some(sha) = file.sha256.as_deref() {
+                    content_owner.entry(sha).or_insert(file.id);
+                }
+            }
+        }
+    }
+
     for f in &files {
         if grouped.contains(&f.id) {
             continue;
         }
         let action = if f.media.is_media() && f.root != album {
+            if let Some(owner) = f
+                .sha256
+                .as_deref()
+                .and_then(|sha| content_owner.get(sha))
+                .copied()
+            {
+                actions.insert(
+                    f.id,
+                    PlannedAction {
+                        file_id: f.id,
+                        action: Action::ExternalDup,
+                        group_key: None,
+                        reference_id: Some(owner),
+                        target_path: None,
+                        bytes: f.size,
+                        reason: format!("byte-identical content of {}", owner),
+                    },
+                );
+                continue;
+            }
             let target = album_target(&album_dir, f.capture_ts.as_deref(), f.id, &extension(f));
             actions.insert(
                 f.id,
@@ -237,6 +166,9 @@ pub fn build_plan(store: &mut Store, cfg: &Config) -> Result<PlanStats> {
                     reason: "unique media not present in the album".into(),
                 },
             );
+            if let Some(sha) = f.sha256.as_deref() {
+                content_owner.entry(sha).or_insert(f.id);
+            }
             continue;
         } else {
             Action::Keep
@@ -268,6 +200,163 @@ pub fn build_plan(store: &mut Store, cfg: &Config) -> Result<PlanStats> {
     store.clear_plan()?;
     store.insert_plan(&ordered)?;
     Ok(stats)
+}
+
+/// Split the members of a perceptual group into exact-content classes.
+///
+/// Files with the same SHA-256 end up together; files that merely look alike
+/// end up alone. A member without a SHA-256 is never merged with anyone: its
+/// content is unknown, and "when in doubt, keep" wins. Those members fall
+/// through to the ungrouped pass, which imports them.
+fn exact_classes<'a>(members: &[&'a FileRow]) -> Vec<Vec<&'a FileRow>> {
+    let mut classes: Vec<Vec<&'a FileRow>> = Vec::new();
+    let mut index: HashMap<&str, usize> = HashMap::new();
+    for m in members {
+        match m.sha256.as_deref() {
+            Some(sha) => match index.get(sha) {
+                Some(&i) => classes[i].push(m),
+                None => {
+                    index.insert(sha, classes.len());
+                    classes.push(vec![m]);
+                }
+            },
+            None => classes.push(vec![m]),
+        }
+    }
+    classes
+}
+
+/// Decide the actions for one class of byte-identical members.
+fn plan_class(
+    actions: &mut HashMap<i64, PlannedAction>,
+    members: &[&FileRow],
+    album: &str,
+    album_dir: &Path,
+    ratio: f64,
+    group_key: &str,
+) {
+    let mut album_members: Vec<&FileRow> = members
+        .iter()
+        .copied()
+        .filter(|f| f.root == album)
+        .collect();
+    let mut sources: Vec<&FileRow> = members
+        .iter()
+        .copied()
+        .filter(|f| f.root != album)
+        .collect();
+
+    if album_members.is_empty() {
+        // No copy in the album yet: import the best, purge the rest.
+        let Some(best) = quality::best_of(members) else {
+            return;
+        };
+        let target = album_target(
+            album_dir,
+            best.capture_ts.as_deref(),
+            best.id,
+            &extension(best),
+        );
+        actions.insert(
+            best.id,
+            PlannedAction {
+                file_id: best.id,
+                action: Action::Import,
+                group_key: Some(group_key.to_string()),
+                reference_id: None,
+                target_path: Some(target.clone()),
+                bytes: best.size,
+                reason: format!("unique best copy of a {}-member group", members.len()),
+            },
+        );
+        for m in members.iter().filter(|m| m.id != best.id) {
+            actions.insert(
+                m.id,
+                PlannedAction {
+                    file_id: m.id,
+                    action: Action::ExternalDup,
+                    group_key: Some(group_key.to_string()),
+                    reference_id: Some(best.id),
+                    target_path: None,
+                    bytes: m.size,
+                    reason: format!("duplicate of {} (best copy imported)", best.id),
+                },
+            );
+        }
+        return;
+    }
+
+    // Album copy exists: keep the best album member.
+    let Some(best_album) = quality::best_of(&album_members) else {
+        return;
+    };
+    actions.insert(
+        best_album.id,
+        PlannedAction {
+            file_id: best_album.id,
+            action: Action::Keep,
+            group_key: Some(group_key.to_string()),
+            reference_id: None,
+            target_path: None,
+            bytes: best_album.size,
+            reason: "best album copy of its exact group".into(),
+        },
+    );
+    for m in &album_members {
+        if m.id != best_album.id {
+            actions.insert(
+                m.id,
+                PlannedAction {
+                    file_id: m.id,
+                    action: Action::Delete,
+                    group_key: Some(group_key.to_string()),
+                    reference_id: Some(best_album.id),
+                    target_path: None,
+                    bytes: m.size,
+                    reason: format!("exact duplicate of {}", best_album.id),
+                },
+            );
+        }
+    }
+    album_members.clear();
+
+    // Among source members, the best one may improve the album copy.
+    let upgrade = sources
+        .iter()
+        .copied()
+        .filter(|s| quality::materially_better(s, best_album, ratio))
+        .max_by_key(|s| quality::score(s));
+
+    if let Some(better) = upgrade {
+        actions.insert(
+            better.id,
+            PlannedAction {
+                file_id: better.id,
+                action: Action::Upgrade,
+                group_key: Some(group_key.to_string()),
+                reference_id: Some(best_album.id),
+                target_path: Some(best_album.path.clone()),
+                bytes: better.size,
+                reason: quality::explain(better, best_album, ratio),
+            },
+        );
+        sources.retain(|s| s.id != better.id);
+    }
+
+    for m in &sources {
+        actions.insert(
+            m.id,
+            PlannedAction {
+                file_id: m.id,
+                action: Action::ExternalCovered,
+                group_key: Some(group_key.to_string()),
+                reference_id: Some(best_album.id),
+                target_path: None,
+                bytes: m.size,
+                reason: format!("exact duplicate of album copy {}", best_album.id),
+            },
+        );
+    }
 }
 
 fn extension(f: &FileRow) -> String {

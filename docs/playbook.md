@@ -212,16 +212,19 @@ Videos only. Images get their dimensions from `fingerprint`.
 bbcp fingerprint --workers 16
 ```
 
-### Phase 5 — SHA-256 for candidate videos
+### Phase 5 — SHA-256 for candidate media
 
 ```bash
 bbcp hash --workers 16
-# every video:
+# everything, including files whose size is unique:
 bbcp hash --all --workers 16
 ```
 
-Only videos that share a size with another video are hashed. Unique sizes
-cannot be confirmed by SHA-256.
+Images and videos that share a size with another file of the same kind are
+hashed. This is what proves a copy is byte-identical before the plan is allowed
+to drop it (D19): the perceptual triple groups candidates, SHA-256 decides.
+`--all` also covers files whose size is unique, which is only useful as extra
+evidence, never as a reason to delete.
 
 ### Phase 6 — Group duplicates
 

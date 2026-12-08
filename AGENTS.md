@@ -39,7 +39,9 @@ Any code change must preserve them:
 5. **The album is not automatically the best copy.** Ranking is based on
    pixels, bitrate/size, age and file size.
 6. **No transitive closure.** A group is the exact hash triple; chaining
-   similar images merges bursts and different photos.
+   similar images merges bursts and different photos. Inside a group, only
+   byte-identical members (same SHA-256) may be dropped; the plan splits each
+   group by content hash first (D19).
 7. **When in doubt, keep.** If verification fails or a file cannot be decoded,
    the action becomes `keep_distinct`.
 8. **The database never lives on 9p/NFS/FUSE.** SQLite plus high latency plus
