@@ -57,6 +57,21 @@ fn row(id: i64, width: u32, height: u32, size: u64, mtime: i64) -> FileRow {
 }
 
 #[test]
+fn extensions_are_lowercase_and_short() {
+    for (input, expected) in [
+        ("JPEG", ".jpg"),
+        ("jpeg", ".jpg"),
+        ("JPG", ".jpg"),
+        ("jfif", ".jpg"),
+        ("TIFF", ".tif"),
+        ("MP4", ".mp4"),
+        ("PNG", ".png"),
+    ] {
+        assert_eq!(bbcp_core::model::canonical_ext(input), expected, "{input}");
+    }
+}
+
+#[test]
 fn filename_dates_are_parsed() {
     let cases = [
         ("2021-08-07 08.18.41.jpg", "2021-08-07 08:18:41"),
@@ -77,6 +92,10 @@ fn filename_dates_are_parsed() {
             "{name}"
         );
     }
+    // Live Photos carry epoch milliseconds; the local hour depends on the
+    // timezone, but any offset lands in August 2026.
+    let live = dates::date_from_filename(Path::new("LivePhoto_1786113327050_MP.MP4")).unwrap();
+    assert!(live.starts_with("2026-08-"), "live photo epoch: {live}");
     assert!(dates::date_from_filename(Path::new("random.jpg")).is_none());
     assert!(
         dates::date_from_filename(Path::new("123456789012345678.jpg")).is_none(),
@@ -372,6 +391,56 @@ fn plan_never_merges_members_without_content_hash() {
     let stats = bbcp_core::plan::build_plan(&mut store, &cfg).unwrap();
     assert_eq!(stats.import, 2, "both files must be imported");
     assert_eq!(stats.external_dup, 0, "an unhashed file is not a duplicate");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn plan_covers_source_when_album_copy_is_ungrouped() {
+    let dir = tmpdir("plan-sha-album");
+    let (cfg, source) = config_with_source(&dir);
+    let mut store = Store::open(&cfg.paths.db).unwrap();
+    store.sync_roots(&cfg.roots).unwrap();
+    let src_root = store.root_id("source").unwrap();
+    let album_root = store.root_id("album").unwrap();
+    // Source row first: its id is lower, so a naive pass would import it before
+    // ever seeing the album copy that keeps the same bytes.
+    store
+        .upsert_scan(
+            src_root,
+            &[ScanEntry {
+                path: source.join("a.jpg"),
+                rel_path: "a.jpg".into(),
+                media: MediaKind::Image,
+                size: 100,
+                mtime: 2,
+            }],
+        )
+        .unwrap();
+    store
+        .upsert_scan(
+            album_root,
+            &[ScanEntry {
+                path: cfg.album.join("2024/2024-01-01/x.jpg"),
+                rel_path: "2024/2024-01-01/x.jpg".into(),
+                media: MediaKind::Image,
+                size: 100,
+                mtime: 1,
+            }],
+        )
+        .unwrap();
+    let s = store.file_by_path(&source.join("a.jpg")).unwrap().unwrap();
+    let a = store
+        .file_by_path(&cfg.album.join("2024/2024-01-01/x.jpg"))
+        .unwrap()
+        .unwrap();
+    store.set_sha256(s.id, "sha-same").unwrap();
+    store.set_sha256(a.id, "sha-same").unwrap();
+
+    let stats = bbcp_core::plan::build_plan(&mut store, &cfg).unwrap();
+    assert_eq!(stats.import, 0, "the album copy already covers the source");
+    assert_eq!(stats.external_covered, 1);
+    let action = store.plan_of(s.id).unwrap().unwrap();
+    assert_eq!(action.reference_id, Some(a.id));
     std::fs::remove_dir_all(dir).ok();
 }
 

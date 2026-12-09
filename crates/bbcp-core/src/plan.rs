@@ -128,6 +128,18 @@ pub fn build_plan(store: &mut Store, cfg: &Config) -> Result<PlanStats> {
         }
     }
 
+    // Album copies that survive outside any group are valid references too.
+    // Without this, a source file that is byte-identical to an ungrouped album
+    // copy (flat image, screenshot, rename) is proposed for import again, and
+    // the plan depends on row order. Seed them before the source pass.
+    for f in &files {
+        if f.root == album && !grouped.contains(&f.id) {
+            if let Some(sha) = f.sha256.as_deref() {
+                content_owner.entry(sha).or_insert(f.id);
+            }
+        }
+    }
+
     for f in &files {
         if grouped.contains(&f.id) {
             continue;
@@ -139,11 +151,18 @@ pub fn build_plan(store: &mut Store, cfg: &Config) -> Result<PlanStats> {
                 .and_then(|sha| content_owner.get(sha))
                 .copied()
             {
+                // An album owner means the copy that survives is in the album:
+                // the source is covered, not merely duplicated inside itself.
+                let covered = by_id.get(&owner).is_some_and(|o| o.root == album);
                 actions.insert(
                     f.id,
                     PlannedAction {
                         file_id: f.id,
-                        action: Action::ExternalDup,
+                        action: if covered {
+                            Action::ExternalCovered
+                        } else {
+                            Action::ExternalDup
+                        },
                         group_key: None,
                         reference_id: Some(owner),
                         target_path: None,
@@ -371,6 +390,6 @@ fn plan_class(
 fn extension(f: &FileRow) -> String {
     Path::new(&f.path)
         .extension()
-        .map(|e| format!(".{}", e.to_string_lossy().to_ascii_lowercase()))
+        .map(|e| crate::model::canonical_ext(&e.to_string_lossy()))
         .unwrap_or_default()
 }

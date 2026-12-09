@@ -350,6 +350,16 @@ pub fn date_from_filename(path: &Path) -> Option<String> {
         Regex::new(r"(?:^|[^0-9])(?P<y>(?:19|20)\d{2})(?P<m>\d{2})(?P<d>\d{2})(?:[^0-9]|$)")
             .ok()?;
 
+    // Google Live Photos export the motion clip as LivePhoto_<epoch_ms>_MP.MP4.
+    // The thirteen-digit run is milliseconds since the Unix epoch; checked
+    // before the generic patterns, which would read it as a compact stamp.
+    let re_live = Regex::new(r"(?:^|[^0-9])LivePhoto_(?P<ms>\d{13})(?:[^0-9]|$)").ok()?;
+    if let Some(c) = re_live.captures(&name) {
+        let ms: i64 = c.name("ms")?.as_str().parse().ok()?;
+        let dt = Local.timestamp_millis_opt(ms).single()?;
+        return Some(dt.format("%Y-%m-%d %H:%M:%S").to_string());
+    }
+
     // Telegram videos: VID_<chat>_<YYMMDD>_<seq>. Checked first because the
     // chat id is a long digit run that the generic patterns would read as a
     // compact timestamp. The century is explicit.

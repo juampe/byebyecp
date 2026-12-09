@@ -46,6 +46,19 @@ pub const VIDEO_EXTS: &[&str] = &[
     "mpeg", "flv", "ogv", "vob",
 ];
 
+/// Canonical extension used in album file names: lowercase and the shortest
+/// common form (`jpeg`/`jpe`/`jfif` -> `jpg`, `tiff` -> `tif`). One format must
+/// not end up with two names, or the same photo looks like two files.
+pub fn canonical_ext(ext: &str) -> String {
+    let e = ext.trim_start_matches('.').to_ascii_lowercase();
+    let short = match e.as_str() {
+        "jpeg" | "jpe" | "jfif" => "jpg",
+        "tiff" => "tif",
+        other => other,
+    };
+    format!(".{short}")
+}
+
 pub fn classify_extension(ext: &str) -> MediaKind {
     let ext = ext.trim_start_matches('.').to_ascii_lowercase();
     if IMAGE_EXTS.contains(&ext.as_str()) {

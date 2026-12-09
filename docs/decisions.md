@@ -242,7 +242,10 @@ Files that never reach a group because their hashes are too flat are
 deduplicated by SHA-256 too. A member without a hash is never merged with
 anyone: its content is unknown, so it falls through to the ungrouped pass and
 is imported. An exact class never produces `upgrade`: byte-identical content
-cannot be better, even when the album copy has no probe metadata.
+cannot be better, even when the album copy has no probe metadata. Album copies
+that stay `keep` outside any group also act as references: a source file with
+the same bytes becomes `external_covered`, and the decision does not depend on
+which row the query returned first.
 
 **Why.** In a real 37 000-file library, 37 perceptual groups contained members
 with different byte sizes (one pair was 254 KB against 2.4 MB) and 364
