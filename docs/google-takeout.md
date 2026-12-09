@@ -59,6 +59,25 @@ Matching order:
 A non-unique prefix match is rejected: a wrong match would attach a Google id
 to the wrong photo.
 
+## 2.1 XMP sidecars written into the album
+
+The Takeout JSON is deleted with the export, so the useful fields can be
+written next to the imported file:
+
+```bash
+bbcp xmp            # count what would be written
+bbcp xmp --execute  # write <photo>.jpg.xmp in the album
+```
+
+Each sidecar carries `exif:DateTimeOriginal` and `photoshop:DateCreated` from
+`taken_ts` (or `creation_ts`), plus `dc:title` and `dc:description` when the
+export has them. This is what dates screenshots and downloads that have no
+EXIF. The timestamp is written without a `Z`: the stored value is local time,
+and claiming UTC would shift every screenshot by the timezone offset.
+
+Only files inside the album are touched, writes are atomic, and an existing
+sidecar with identical content is left alone.
+
 Sidecars that do not match any media are stored with `matched_file_id = NULL`.
 They still count as "kept" in the Google plan, never as delete candidates.
 

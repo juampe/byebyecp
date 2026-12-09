@@ -9,7 +9,7 @@ use bbcp_core::model::{Action, MediaKind};
 use bbcp_core::store::{HashUpdate, MetaUpdate, Store};
 use bbcp_core::walk::format_bytes;
 use bbcp_core::{
-    dates, doctor, google, group, hash, imagehash, plan, report, stage, verify, video, walk,
+    dates, doctor, google, group, hash, imagehash, plan, report, stage, verify, video, walk, xmp,
 };
 use clap::{Parser, Subcommand};
 use rayon::prelude::*;
@@ -56,6 +56,12 @@ enum Command {
     },
     /// Parse Google Takeout JSON sidecars and match them to files.
     Sidecars,
+    /// Write Takeout metadata as XMP sidecars inside the album.
+    Xmp {
+        /// Write the files. Without it, only count what would be written.
+        #[arg(long)]
+        execute: bool,
+    },
     /// Extract video metadata with ffprobe.
     Probe {
         #[arg(long, default_value_t = 0)]
@@ -176,6 +182,7 @@ fn main() -> Result<()> {
     match &cli.command {
         Command::Scan { root, prune } => scan(&cfg, root, *prune),
         Command::Sidecars => sidecars(&cfg),
+        Command::Xmp { execute } => xmp_cmd(&cfg, *execute),
         Command::Probe { limit, workers } => probe(&cfg, *limit, *workers),
         Command::Fingerprint { limit, workers } => fingerprint(&cfg, *limit, *workers),
         Command::Hash { all, workers } => hash_cmd(&cfg, *all, *workers),
@@ -450,6 +457,27 @@ fn group_cmd(cfg: &Config, reset: bool) -> Result<()> {
     println!(
         "video groups: {} ({} members)",
         videos.groups, videos.members
+    );
+    Ok(())
+}
+
+fn xmp_cmd(cfg: &Config, execute: bool) -> Result<()> {
+    let store = store(cfg)?;
+    let album = cfg
+        .album_root()
+        .map(|r| r.path.clone())
+        .unwrap_or_else(|| cfg.album.clone());
+    let stats = xmp::write_sidecars(&store, &album, execute)?;
+    println!(
+        "xmp: written={} unchanged={} skipped={}{}",
+        stats.written,
+        stats.unchanged,
+        stats.skipped,
+        if execute {
+            ""
+        } else {
+            " (dry run, use --execute)"
+        }
     );
     Ok(())
 }

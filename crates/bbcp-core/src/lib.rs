@@ -12,7 +12,8 @@
 //! 8. `apply` — atomic copies, quarantine, resumable journal;
 //! 9. `stage` — park unique files for human review;
 //! 10. `google` — deletion batches with a verified local reference;
-//! 11. `report` — Markdown summary.
+//! 11. `report` — Markdown summary;
+//! 12. `xmp` — write Takeout metadata as XMP sidecars.
 //!
 //! The design favours being slow and provable over being fast and
 //! irreversible: every destructive step has a separate, explicit switch.
@@ -33,6 +34,7 @@ pub mod store;
 pub mod verify;
 pub mod video;
 pub mod walk;
+pub mod xmp;
 
 pub use config::{Config, Rules};
 pub use model::{Action, FileRow, GroupKind, MediaKind};

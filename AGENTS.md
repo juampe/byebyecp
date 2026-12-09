@@ -98,6 +98,7 @@ and any JPEG already on the system.
 | `apply.rs` | Atomic copies, quarantine, journal |
 | `stage.rs` | Staging of unique files and inventory update |
 | `google.rs` | Deletion candidates and batches |
+| `xmp.rs` | XMP sidecars from Takeout metadata (dates, title, description) |
 | `report.rs` | Markdown report |
 | `lib.rs` | Modules and `doctor` |
 | `crates/bbcp-cli/src/main.rs` | Subcommands and console output |

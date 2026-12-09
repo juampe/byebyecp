@@ -201,6 +201,17 @@ bbcp sidecars
 Matches `x.jpg.json` and `x.jpg.supplemental-metadata.json` to `x.jpg`,
 including names truncated by older Takeout exports (unique prefix match).
 
+After the import, write the dates into the album so they do not depend on the
+export:
+
+```bash
+bbcp xmp --execute
+```
+
+It creates `<photo>.jpg.xmp` next to each imported file with
+`exif:DateTimeOriginal`, `dc:title` and `dc:description`. Run it again after a
+second Takeout; unchanged sidecars are skipped.
+
 ### Phase 3 — Metadata
 
 ```bash

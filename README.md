@@ -30,7 +30,7 @@ images, ≈17k videos) and keeps the rules that made that run safe.
 * **Nothing disappears** — duplicates move to a quarantine tree; source
   deletions require an explicit `--only` flag; every operation is journaled.
 * **Metadata survives** — Google Takeout sidecars are parsed, matched and
-  archived before a Takeout folder is purged.
+  can be written into the album as XMP, so dates survive the Takeout purge.
 * **Dates that make sense** — sidecar → exact-copy bridge → EXIF → filename →
   folder, with sentinel dates and bulk-import folders excluded.
 * **Agent-ready** — [`AGENTS.md`](AGENTS.md) and a
@@ -101,6 +101,7 @@ bbcp group                    # exact duplicate groups
 bbcp dates                    # fill capture dates
 bbcp plan                     # decide keep / delete / upgrade / import
 bbcp verify                   # pixel MAD before deleting images
+bbcp xmp --execute            # write Takeout dates as XMP sidecars
 bbcp apply                    # dry run
 bbcp apply --execute          # do it (imports, upgrades, quarantine)
 bbcp report                   # Markdown summary
@@ -185,6 +186,7 @@ the batches from Google Photos; see
 | `dates` | Fill `capture_ts` from sidecars/copies/EXIF/names/folders |
 | `plan` | Build `plan_actions` |
 | `verify` | MAD check for image deletes/upgrades |
+| `xmp` | Write Takeout dates/titles as XMP sidecars in the album (`--execute`) |
 | `apply` | Dry run, or `--execute` the plan |
 | `stage` | Move unique imports to `.bbcp/staging/<date>` for review |
 | `google` | Write Google deletion candidates and batches |

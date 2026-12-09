@@ -216,6 +216,63 @@ fn config_with_source(dir: &Path) -> (Config, PathBuf) {
 }
 
 #[test]
+fn xmp_sidecar_carries_takeout_date() {
+    let dir = tmpdir("xmp");
+    let cfg = config(&dir);
+    let mut store = Store::open(&cfg.paths.db).unwrap();
+    store.sync_roots(&cfg.roots).unwrap();
+    let root = store.root_id("album").unwrap();
+    let media = cfg.album.join("2024/2024-01-01/a.jpg");
+    std::fs::create_dir_all(media.parent().unwrap()).unwrap();
+    std::fs::write(&media, b"jpg").unwrap();
+    store
+        .upsert_scan(
+            root,
+            &[ScanEntry {
+                path: media.clone(),
+                rel_path: "2024/2024-01-01/a.jpg".into(),
+                media: MediaKind::Image,
+                size: 3,
+                mtime: 1,
+            }],
+        )
+        .unwrap();
+    let file = store.file_by_path(&media).unwrap().unwrap();
+    store
+        .set_sidecar(
+            &bbcp_core::model::Sidecar {
+                id: 0,
+                root: "album".into(),
+                path: dir.join("a.jpg.supplemental-metadata.json"),
+                google_id: None,
+                title: Some("A & B".into()),
+                taken_ts: Some("2021-04-05 00:04:09".into()),
+                creation_ts: None,
+                description: None,
+                matched_file_id: Some(file.id),
+            },
+            root,
+        )
+        .unwrap();
+
+    // Dry run changes nothing.
+    let dry = bbcp_core::xmp::write_sidecars(&store, &cfg.album, false).unwrap();
+    assert_eq!(dry.written, 1);
+    assert!(!media.with_file_name("a.jpg.xmp").exists());
+
+    let stats = bbcp_core::xmp::write_sidecars(&store, &cfg.album, true).unwrap();
+    assert_eq!(stats.written, 1);
+    let body = std::fs::read_to_string(media.with_file_name("a.jpg.xmp")).unwrap();
+    assert!(body.contains(">2021-04-05T00:04:09<"));
+    assert!(body.contains("A &amp; B"));
+
+    let again = bbcp_core::xmp::write_sidecars(&store, &cfg.album, true).unwrap();
+    assert_eq!(again.unchanged, 1);
+    assert_eq!(again.written, 0);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn plan_only_discards_byte_identical_members() {
     let dir = tmpdir("plan-exact");
     let (cfg, source) = config_with_source(&dir);
