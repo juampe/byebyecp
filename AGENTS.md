@@ -139,16 +139,18 @@ Style rules:
 4. **Verification**: `verify`.
 5. **Dry run**: `apply` and `apply --only ...` for each subset.
 6. **Additive execution**: `apply --execute --only upgrade,import`.
-7. **Quarantine**: `apply --execute --only delete --album-remove quarantine`.
-8. **Stage review**: `stage`, review, `apply --execute --only import`.
-9. **External roots**: archive the JSON sidecars, then
+7. **Metadata**: `xmp --execute` writes the Takeout dates as XMP sidecars in
+   the album; run it after the import so the sidecar lands next to the file.
+8. **Quarantine**: `apply --execute --only delete --album-remove quarantine`.
+9. **Stage review**: `stage`, review, `apply --execute --only import`.
+10. **External roots**: `sidecars` already archives the JSON, then
    `--only external_covered` and `--only external_dup` with
    `--external-remove quarantine` or `unlink`.
-10. **Google**: `google`, review `google_delete_candidates.tsv`, delete in
+11. **Google**: `google`, review `google_delete_candidates.tsv`, delete in
     batches.
-11. **Close**: `report`, rescan, check totals and free space.
+12. **Close**: `report`, rescan, check totals and free space.
 
-Never run steps 6–9 without first showing the user the dry-run summary and
+Never run steps 6–10 without first showing the user the dry-run summary and
 getting explicit confirmation.
 
 **Backups are the user's call.** Ask about them, say plainly what is at risk

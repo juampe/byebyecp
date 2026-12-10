@@ -52,6 +52,36 @@ pub struct DoctorReport {
     pub album_writable: bool,
     pub free_bytes: Option<u64>,
     pub roots_ok: Vec<(String, bool, usize)>,
+    /// A sync client is watching the album: deletions only propagate while it
+    /// runs. `(client, marker)` names the marker file that gave it away.
+    pub sync_client: Option<(String, std::path::PathBuf)>,
+}
+
+/// Look for the markers a desktop sync client leaves above the album.
+///
+/// The album usually sits inside the synced tree, not at its root, so the
+/// search walks a few parents up. Detecting this matters: a deletion made
+/// while the client is stopped is not propagated and the server restores the
+/// files on the next run.
+pub fn detect_sync(path: &std::path::Path) -> Option<(String, std::path::PathBuf)> {
+    const MARKERS: &[(&str, &str)] = &[
+        (".sync_journal.db", "ownCloud"),
+        (".owncloudsync.log", "ownCloud"),
+        (".stfolder", "Syncthing"),
+        (".dropbox", "Dropbox"),
+    ];
+    let mut cur = Some(path);
+    for _ in 0..4 {
+        let dir = cur?;
+        for (marker, client) in MARKERS {
+            let candidate = dir.join(marker);
+            if candidate.exists() {
+                return Some(((*client).to_string(), candidate));
+            }
+        }
+        cur = dir.parent();
+    }
+    None
 }
 
 pub fn doctor(cfg: &Config) -> Result<DoctorReport> {
@@ -62,6 +92,7 @@ pub fn doctor(cfg: &Config) -> Result<DoctorReport> {
         ..Default::default()
     };
     report.album_exists = cfg.album.exists();
+    report.sync_client = detect_sync(&cfg.album);
     report.album_writable = std::fs::OpenOptions::new()
         .create(true)
         .append(true)

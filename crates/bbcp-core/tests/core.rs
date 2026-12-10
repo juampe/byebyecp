@@ -445,6 +445,63 @@ fn plan_covers_source_when_album_copy_is_ungrouped() {
 }
 
 #[test]
+fn plan_quarantines_duplicate_album_copies_without_groups() {
+    let dir = tmpdir("plan-album-dup");
+    let cfg = config(&dir);
+    let mut store = Store::open(&cfg.paths.db).unwrap();
+    store.sync_roots(&cfg.roots).unwrap();
+    let album = store.root_id("album").unwrap();
+    let entries: Vec<ScanEntry> = ["a.jpg", "b.jpg", "c.jpg"]
+        .iter()
+        .map(|n| ScanEntry {
+            path: cfg.album.join(n),
+            rel_path: (*n).into(),
+            media: MediaKind::Image,
+            size: 100,
+            mtime: 1,
+        })
+        .collect();
+    store.upsert_scan(album, &entries).unwrap();
+    let a = store
+        .file_by_path(&cfg.album.join("a.jpg"))
+        .unwrap()
+        .unwrap();
+    let b = store
+        .file_by_path(&cfg.album.join("b.jpg"))
+        .unwrap()
+        .unwrap();
+    let c = store
+        .file_by_path(&cfg.album.join("c.jpg"))
+        .unwrap()
+        .unwrap();
+    // a and b are the same content; c is different. Flat images like these
+    // never reach a perceptual group.
+    store.set_sha256(a.id, "sha-same").unwrap();
+    store.set_sha256(b.id, "sha-same").unwrap();
+    store.set_sha256(c.id, "sha-other").unwrap();
+
+    let stats = bbcp_core::plan::build_plan(&mut store, &cfg).unwrap();
+    assert_eq!(stats.delete, 1, "one of the two album copies is redundant");
+    assert_eq!(stats.import, 0);
+    let kept = [a.id, b.id]
+        .iter()
+        .filter(|id| {
+            store
+                .plan_of(**id)
+                .unwrap()
+                .map(|p| p.action == bbcp_core::model::Action::Keep)
+                .unwrap_or(false)
+        })
+        .count();
+    assert_eq!(kept, 1);
+    assert_eq!(
+        store.plan_of(c.id).unwrap().unwrap().action,
+        bbcp_core::model::Action::Keep
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn plan_does_not_upgrade_identical_bytes() {
     let dir = tmpdir("plan-no-upgrade");
     let (cfg, source) = config_with_source(&dir);

@@ -264,6 +264,12 @@ fn doctor_cmd(cli: &Cli) -> Result<()> {
         },
         report.album_writable
     );
+    if let Some((client, marker)) = &report.sync_client {
+        println!(
+            "sync:    {client} ({}) — borra con el cliente activo o el servidor restaurará los archivos",
+            marker.display()
+        );
+    }
     for (label, exists, files) in &report.roots_ok {
         println!(
             "root {label:16} {} ({files} files)",

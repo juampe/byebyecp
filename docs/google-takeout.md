@@ -78,6 +78,11 @@ and claiming UTC would shift every screenshot by the timezone offset.
 Only files inside the album are touched, writes are atomic, and an existing
 sidecar with identical content is left alone.
 
+`bbcp sidecars` also copies every parsed JSON into
+`metadata_archive/<root>/<relative path>` (the path in `bbcp.toml`), so the
+Google id and the original metadata survive the export even when no XMP is
+written.
+
 Sidecars that do not match any media are stored with `matched_file_id = NULL`.
 They still count as "kept" in the Google plan, never as delete candidates.
 

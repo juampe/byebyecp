@@ -151,6 +151,7 @@ configuration and run `plan` again; nothing has touched the disk yet.
 ```bash
 bbcp apply                                    # dry run
 bbcp apply --execute --only upgrade,import    # additive and verified
+bbcp xmp --execute                            # Takeout dates as XMP sidecars
 bbcp apply --execute --only delete --album-remove quarantine
 ```
 
@@ -162,7 +163,13 @@ What `apply` does:
 * moves album duplicates to `.bbcp/quarantine/<date>/album/<path>`;
 * writes `.bbcp/logs/apply-<date>.tsv` (resumable);
 * updates the inventory: imported rows point at their album path, and rows
-  moved to quarantine or unlinked are dropped.
+  moved to quarantine or unlinked are dropped;
+* names imports `YYYY/YYYY-MM-DD/YYYY-MM-DD_HH.MM.SS_<id>.<ext>` with a
+  lowercase, short extension (`jpeg` -> `jpg`, `tiff` -> `tif`).
+
+Run `bbcp xmp --execute` after the import: it reads the Takeout JSON already in
+the database and writes `<photo>.jpg.xmp` with `exif:DateTimeOriginal`,
+`dc:title` and `dc:description`, so dates survive deleting the export.
 
 `--consume-sources` removes the source after a verified copy. Use it only when
 the album is on another disk and the user approves.

@@ -14,6 +14,12 @@ then applies a **reversible, journaled** plan.
 The project was extracted from a real cleanup of a 400 GB library (≈317k
 images, ≈17k videos) and keeps the rules that made that run safe.
 
+Since then the same pipeline has been used on libraries of very different
+shapes and sizes — several personal photo and video collections, phone exports,
+old dumps and even folders of documents — without changing the rules. The case
+does not need to be a photo album: any tree where the same bytes may live twice
+can be inventoried, proved and consolidated the same way.
+
 > [!WARNING]
 > **Your data, your risk.** `bbcp` moves, quarantines and can delete files. It
 > is provided **as-is, without warranty, and the authors accept zero liability**

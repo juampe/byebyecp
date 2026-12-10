@@ -20,7 +20,7 @@ use regex::Regex;
 use serde::Deserialize;
 use walkdir::WalkDir;
 
-use crate::config::Config;
+use crate::config::{Config, Root};
 use crate::model::Sidecar;
 use crate::store::Store;
 
@@ -135,12 +135,37 @@ pub fn import_sidecars(store: &mut Store, cfg: &Config) -> Result<usize> {
                 matched_file_id: matched,
             };
             store.set_sidecar(&sidecar, root_id)?;
+            archive_sidecar(cfg, root, &path)?;
             if matched.is_some() {
                 stored += 1;
             }
         }
     }
     Ok(stored)
+}
+
+/// Keep the Takeout JSON as evidence: the Google id and the original
+/// metadata must outlive the export. Archived under
+/// `metadata_archive/<root>/<relative path>`, atomically and idempotently.
+fn archive_sidecar(cfg: &Config, root: &Root, path: &Path) -> Result<()> {
+    let rel = path
+        .strip_prefix(&root.path)
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|_| PathBuf::from(path.file_name().unwrap_or_default()));
+    let dest = cfg.metadata_archive.join(&root.label).join(&rel);
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let body = std::fs::read(path)?;
+    if std::fs::read(&dest).is_ok_and(|old| old == body) {
+        return Ok(());
+    }
+    let mut tmp = dest.clone().into_os_string();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    std::fs::write(&tmp, &body)?;
+    std::fs::rename(&tmp, &dest)?;
+    Ok(())
 }
 
 /// `photo.jpg.json` and `photo.jpg.supplemental-metadata.json` both map to

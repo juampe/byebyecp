@@ -262,3 +262,37 @@ encode is `upgrade`, a separate action with its own verification.
 **Cost.** Reading every image once. On a 26 GB library with 12 workers it took
 about a minute; the size-collision filter keeps it proportional to real
 duplicates, and `--all` remains available for a first pass.
+
+## D20 — Album file names are canonical
+
+**Decision.** Imported files are named `YYYY/YYYY-MM-DD/YYYY-MM-DD_HH.MM.SS_<id>.<ext>`
+and the extension is lowercase with the shortest common form: `jpeg`, `jpe` and
+`jfif` become `jpg`; `tiff` becomes `tif`.
+
+**Why.** One photo must not look like two files because one copy is `.JPEG` and
+the other `.jpg`. The id suffix keeps files that share a second apart, and the
+date in the name is the same evidence the folder carries, so a file moved out of
+its folder is still sortable.
+
+**Rejected.** Preserving the camera's original name: it collides across devices
+(`IMG_0001.jpg` is universal) and carries no date. Hashing the content into the
+name: unreadable, and the album is rebuilt from files, not from names.
+
+## D21 — Takeout metadata becomes XMP, and the JSON is archived
+
+**Decision.** `bbcp xmp --execute` writes `<photo>.jpg.xmp` next to each
+imported file with `exif:DateTimeOriginal`, `photoshop:DateCreated` and, when
+present, `dc:title`/`dc:description`. `bbcp sidecars` copies every parsed JSON
+into `metadata_archive/<root>/<relative path>`.
+
+**Why.** The Takeout JSON holds the capture time of screenshots and downloads
+that have no EXIF, and it is deleted with the export. Writing XMP keeps that
+date readable by any editor and keeps the album self-describing; archiving the
+JSON keeps the Google id needed for deletion batches. The stored time is local,
+so the XMP is written without a `Z`: claiming UTC would shift every screenshot
+by the timezone offset, which is exactly the bug the dates pipeline exists to
+avoid.
+
+**Rejected.** Storing the JSON next to each photo in the album: doubles the file
+count with files most tools ignore. Rewriting EXIF in place: mutates originals
+and breaks their SHA-256.

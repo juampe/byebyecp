@@ -128,16 +128,28 @@ pub fn build_plan(store: &mut Store, cfg: &Config) -> Result<PlanStats> {
         }
     }
 
-    // Album copies that survive outside any group are valid references too.
-    // Without this, a source file that is byte-identical to an ungrouped album
-    // copy (flat image, screenshot, rename) is proposed for import again, and
-    // the plan depends on row order. Seed them before the source pass.
+    // Album copies that stay outside any group are useful twice: they are
+    // references for source files, and they can duplicate each other (flat
+    // images and screenshots never reach a perceptual group). Pick the best of
+    // each byte-identical set and let the pass below drop the rest.
+    let mut album_owner: HashMap<&str, &FileRow> = HashMap::new();
     for f in &files {
-        if f.root == album && !grouped.contains(&f.id) {
-            if let Some(sha) = f.sha256.as_deref() {
-                content_owner.entry(sha).or_insert(f.id);
-            }
+        if f.root != album || grouped.contains(&f.id) {
+            continue;
         }
+        if let Some(sha) = f.sha256.as_deref() {
+            album_owner
+                .entry(sha)
+                .and_modify(|cur| {
+                    if quality::score(f) > quality::score(cur) {
+                        *cur = f;
+                    }
+                })
+                .or_insert(f);
+        }
+    }
+    for (sha, f) in &album_owner {
+        content_owner.entry(sha).or_insert(f.id);
     }
 
     for f in &files {
@@ -189,6 +201,32 @@ pub fn build_plan(store: &mut Store, cfg: &Config) -> Result<PlanStats> {
                 content_owner.entry(sha).or_insert(f.id);
             }
             continue;
+        } else if f.root == album {
+            // Two byte-identical album copies outside any group: quarantine
+            // the worse one instead of leaving a duplicate in the album.
+            if let Some(owner) = f
+                .sha256
+                .as_deref()
+                .and_then(|sha| album_owner.get(sha))
+                .copied()
+            {
+                if owner.id != f.id {
+                    actions.insert(
+                        f.id,
+                        PlannedAction {
+                            file_id: f.id,
+                            action: Action::Delete,
+                            group_key: None,
+                            reference_id: Some(owner.id),
+                            target_path: None,
+                            bytes: f.size,
+                            reason: format!("byte-identical album copy of {}", owner.id),
+                        },
+                    );
+                    continue;
+                }
+            }
+            Action::Keep
         } else {
             Action::Keep
         };
