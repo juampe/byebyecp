@@ -491,7 +491,7 @@ pub fn album_target(album: &Path, ts: Option<&str>, id: i64, ext: &str) -> PathB
             let name = format!("{day}_{time}_{id}{ext}");
             album.join(year).join(day).join(name)
         }
-        _ => album.join("_sin-fecha").join(format!("{id}{ext}")),
+        _ => album.join("_no-date").join(format!("{id}{ext}")),
     }
 }
 

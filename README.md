@@ -82,7 +82,7 @@ Destination album: ~/Pictures/Album
 Organisation:
 - one folder per day: YYYY/YYYY-MM-DD
 - lowercase, short extensions (jpeg -> jpg)
-- no recoverable date: _sin-fecha, never guess
+- no recoverable date: _no-date, never guess
 - documents keep their own folder, do not mix them with media
 
 Rules: drop only byte-identical copies, verify before deleting, show me the
