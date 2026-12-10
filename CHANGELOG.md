@@ -19,8 +19,9 @@ All notable changes are documented here. The format follows
 - The README, playbook, safety model, `AGENTS.md` and the OpenCode skill state
   that two independent backups are expected before a destructive run. This is
   guidance only: `bbcp` does not check backups and does not block `apply`.
-- Undated imports go to `_no-date` instead of `_sin-fecha`, so album paths do
-  not mix languages. Existing albums keep their folder until renamed by hand.
+- Undated imports go to `_no-date` instead of `_sin-fecha`, and every
+  user-facing message is English now: CLI output, errors and the generated
+  `bbcp.toml`. Existing albums keep their folder until renamed by hand.
 - Album names use lowercase, short extensions: `jpeg`/`jpe`/`jfif` become
   `jpg`, `tiff` becomes `tif`.
 - `doctor` detects ownCloud, Syncthing and Dropbox above the album and warns

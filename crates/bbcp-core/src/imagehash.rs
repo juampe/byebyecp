@@ -41,7 +41,7 @@ pub fn load_gray(path: &Path) -> Result<GrayImage> {
         Err(primary) => match load_with_ffmpeg(path) {
             Ok(img) => Ok(img.to_luma8()),
             Err(fallback) => anyhow::bail!(
-                "no se pudo decodificar {}: {} / {}",
+                "could not decode {}: {} / {}",
                 path.display(),
                 primary,
                 fallback
@@ -52,14 +52,14 @@ pub fn load_gray(path: &Path) -> Result<GrayImage> {
 
 fn load_with_image_crate(path: &Path) -> Result<DynamicImage> {
     let reader = image::ImageReader::open(path)
-        .with_context(|| format!("abriendo {}", path.display()))?
+        .with_context(|| format!("opening {}", path.display()))?
         .with_guessed_format()
         .context("detectando formato")?;
-    let mut decoder = reader.into_decoder().context("creando decoder")?;
+    let mut decoder = reader.into_decoder().context("creating decoder")?;
     let orientation = decoder
         .orientation()
         .unwrap_or(image::metadata::Orientation::NoTransforms);
-    let mut img = DynamicImage::from_decoder(decoder).context("decodificando")?;
+    let mut img = DynamicImage::from_decoder(decoder).context("decoding")?;
     img.apply_orientation(orientation);
     Ok(img)
 }
@@ -72,12 +72,12 @@ fn load_with_ffmpeg(path: &Path) -> Result<DynamicImage> {
         .stdin(Stdio::null())
         .stderr(Stdio::piped())
         .output()
-        .context("ejecutando ffmpeg (¿está instalado?)")?;
+        .context("running ffmpeg (is it installed?)")?;
     if !output.status.success() || output.stdout.is_empty() {
         let err = String::from_utf8_lossy(&output.stderr);
-        anyhow::bail!("ffmpeg no pudo decodificar: {}", err.trim());
+        anyhow::bail!("ffmpeg could not decode: {}", err.trim());
     }
-    image::load_from_memory(&output.stdout).context("decodificando PNG de ffmpeg")
+    image::load_from_memory(&output.stdout).context("decoding the PNG from ffmpeg")
 }
 
 /// Compute all three hashes plus the source dimensions.
@@ -253,10 +253,10 @@ pub fn video_frame(path: &Path, seconds: f64) -> Result<GrayImage> {
         .stdin(Stdio::null())
         .stderr(Stdio::piped())
         .output()
-        .context("ejecutando ffmpeg")?;
+        .context("running ffmpeg")?;
     if !output.status.success() || output.stdout.is_empty() {
         anyhow::bail!(
-            "sin fotograma: {}",
+            "no frame: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         );
     }

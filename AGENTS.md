@@ -105,8 +105,9 @@ and any JPEG already on the system.
 
 Style rules:
 
-* Rust 2021, `anyhow::Result` in the library, user-facing error messages in
-  Spanish (the CLI prints them verbatim).
+* Rust 2021, `anyhow::Result` in the library. Everything the user sees — CLI
+  output, errors, generated config, paths written into an album — is English,
+  like the documentation. Album folder names are English too (`_no-date`).
 * No `unwrap()`/`expect()` outside tests and proven invariants (for example a
   non-empty group).
 * Never assume user paths: always `strip_prefix` with a fallback.

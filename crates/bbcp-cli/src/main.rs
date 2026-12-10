@@ -266,7 +266,7 @@ fn doctor_cmd(cli: &Cli) -> Result<()> {
     );
     if let Some((client, marker)) = &report.sync_client {
         println!(
-            "sync:    {client} ({}) — borra con el cliente activo o el servidor restaurará los archivos",
+            "sync:    {client} ({}) — delete with the client running or the server restores the files",
             marker.display()
         );
     }

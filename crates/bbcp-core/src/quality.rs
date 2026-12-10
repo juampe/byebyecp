@@ -42,7 +42,7 @@ pub fn materially_better(candidate: &FileRow, current: &FileRow, ratio: f64) -> 
 pub fn explain(candidate: &FileRow, current: &FileRow, ratio: f64) -> String {
     if candidate.pixels() > current.pixels() {
         return format!(
-            "más resolución: {}x{} > {}x{}",
+            "more resolution: {}x{} > {}x{}",
             candidate.width.unwrap_or(0),
             candidate.height.unwrap_or(0),
             current.width.unwrap_or(0),
@@ -52,7 +52,7 @@ pub fn explain(candidate: &FileRow, current: &FileRow, ratio: f64) -> String {
     let a = candidate.bitrate.unwrap_or(0).max(candidate.size);
     let b = current.bitrate.unwrap_or(0).max(current.size);
     if b > 0 && a as f64 > b as f64 * ratio {
-        return format!("misma resolución y {}x más datos ({a} vs {b})", ratio);
+        return format!("same resolution and {}x more data ({a} vs {b})", ratio);
     }
-    "mejor puntuación global".into()
+    "better overall score".into()
 }

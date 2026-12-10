@@ -172,9 +172,9 @@ impl Config {
     /// Load a config file and resolve every relative path against its folder.
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
-            .with_context(|| format!("leyendo config {}", path.display()))?;
+            .with_context(|| format!("reading config {}", path.display()))?;
         let mut cfg: Config =
-            toml::from_str(&text).with_context(|| format!("parseando {}", path.display()))?;
+            toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
         let base = path
             .parent()
             .map(Path::to_path_buf)
@@ -203,12 +203,12 @@ impl Config {
     /// Fail early with a readable message instead of a confusing error later.
     pub fn validate(&self) -> Result<()> {
         if self.album_root().is_none() {
-            anyhow::bail!("la configuración necesita una raíz con kind = \"album\"");
+            anyhow::bail!("the configuration needs a root with kind = \"album\"");
         }
         for r in &self.roots {
             if !matches!(r.kind.as_str(), "album" | "source" | "quarantine") {
                 anyhow::bail!(
-                    "raíz {}: kind desconocido {:?} (usa album, source o quarantine)",
+                    "root {}: unknown kind {:?} (use album, source or quarantine)",
                     r.label,
                     r.kind
                 );
@@ -225,11 +225,11 @@ impl Config {
             self.paths.manifests.clone(),
             self.metadata_archive.clone(),
         ] {
-            std::fs::create_dir_all(&dir).with_context(|| format!("creando {}", dir.display()))?;
+            std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
         }
         if let Some(parent) = self.paths.db.parent() {
             std::fs::create_dir_all(parent)
-                .with_context(|| format!("creando {}", parent.display()))?;
+                .with_context(|| format!("creating {}", parent.display()))?;
         }
         Ok(())
     }
@@ -246,12 +246,12 @@ fn resolve(base: &Path, p: &Path) -> PathBuf {
 /// Write a commented starter configuration.
 pub fn example_config(album: &Path) -> String {
     format!(
-        r#"# Bye Bye Cloud Photos — configuración
-# Todas las rutas relativas se resuelven contra la carpeta de este archivo.
+        r#"# Bye Bye Cloud Photos — configuration
+# Relative paths resolve against the folder that contains this file.
 
 album = "{album}"
 
-# Los JSON de Takeout se archivan aquí antes de purgar una raíz externa.
+# Parsed Takeout JSON is archived here before an external root is purged.
 metadata_archive = ".bbcp/metadata-archive"
 
 [paths]
@@ -266,10 +266,10 @@ label = "album"
 path = "{album}"
 kind = "album"
 
-# Añade una entrada por cada export de Google Takeout o carpeta antigua.
+# One entry per Google Takeout export, old dump or recycle bin.
 # [[roots]]
 # label = "takeout-2024"
-# path = "/ruta/al/Takeout/Google Fotos"
+# path = "/path/to/Takeout/Google Fotos"
 # kind = "source"
 
 [rules]
@@ -280,7 +280,7 @@ material_upgrade_ratio = 1.25
 frame_distance = 16
 duration_tolerance = 0.5
 ignore_dates = ["1970-01-01", "1980-01-01"]
-# Carpetas de volcado masivo que no representan la fecha de captura.
+# Bulk-import folders that do not represent the capture date.
 import_dump_days = []
 
 [google]

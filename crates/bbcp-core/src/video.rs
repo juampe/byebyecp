@@ -61,20 +61,19 @@ pub fn probe(path: &Path) -> Result<VideoMeta> {
         .stdin(Stdio::null())
         .stderr(Stdio::piped())
         .output()
-        .context("ejecutando ffprobe (¿está instalado?)")?;
+        .context("running ffprobe (is it installed?)")?;
     if !output.status.success() {
         anyhow::bail!(
-            "ffprobe falló: {}",
+            "ffprobe failed: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         );
     }
-    let probe: Probe =
-        serde_json::from_slice(&output.stdout).context("parseando JSON de ffprobe")?;
+    let probe: Probe = serde_json::from_slice(&output.stdout).context("parsing ffprobe JSON")?;
     let stream = probe
         .streams
         .iter()
         .find(|s| s.codec_type.as_deref() == Some("video"))
-        .context("el archivo no tiene pista de vídeo")?;
+        .context("the file has no video stream")?;
 
     let mut width = stream.width;
     let mut height = stream.height;

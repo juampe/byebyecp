@@ -61,7 +61,7 @@ pub fn group_images(store: &mut Store, rules: &Rules) -> Result<GroupStats> {
             continue;
         }
 
-        let best = quality::best(&group).expect("grupo no vacío");
+        let best = quality::best(&group).expect("group is not empty");
         let members: Vec<(i64, &str)> = group
             .iter()
             .map(|f| {
@@ -91,7 +91,7 @@ pub fn group_videos(store: &mut Store) -> Result<GroupStats> {
         if group.len() < 2 {
             continue;
         }
-        let best = quality::best(&group).expect("grupo no vacío");
+        let best = quality::best(&group).expect("group is not empty");
         let members: Vec<(i64, &str)> = group
             .iter()
             .map(|f| {

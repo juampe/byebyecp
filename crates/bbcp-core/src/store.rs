@@ -157,12 +157,12 @@ impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
-                .with_context(|| format!("creando {}", parent.display()))?;
+                .with_context(|| format!("creating {}", parent.display()))?;
         }
         let con = Connection::open(path)
-            .with_context(|| format!("abriendo base de datos {}", path.display()))?;
+            .with_context(|| format!("opening database {}", path.display()))?;
         con.busy_timeout(std::time::Duration::from_secs(60))?;
-        con.execute_batch(SCHEMA).context("creando esquema")?;
+        con.execute_batch(SCHEMA).context("creating schema")?;
         Ok(Self { con })
     }
 
@@ -213,7 +213,7 @@ impl Store {
             .query_row("SELECT id FROM roots WHERE label=?", params![label], |r| {
                 r.get(0)
             })
-            .with_context(|| format!("raíz desconocida: {label}; ejecuta `bbcp roots sync`"))
+            .with_context(|| format!("unknown root: {label}; run `bbcp roots sync`"))
     }
 
     pub fn root_path(&self, label: &str) -> Result<PathBuf> {

@@ -43,7 +43,7 @@ pub struct ScanResult {
 pub fn scan_root(root: &Root) -> Result<ScanResult> {
     let base = &root.path;
     if !base.exists() {
-        anyhow::bail!("la raíz {} no existe: {}", root.label, base.display());
+        anyhow::bail!("root {} does not exist: {}", root.label, base.display());
     }
     let mut out = ScanResult::default();
     let walker = WalkDir::new(base)
@@ -171,7 +171,7 @@ pub fn check_overlap(roots: &[Root]) -> Result<()> {
             let pb = canonical(&b.path);
             if pa == pb || pa.starts_with(&pb) || pb.starts_with(&pa) {
                 anyhow::bail!(
-                    "las raíces {} y {} se solapan ({} / {})",
+                    "roots {} and {} overlap ({} / {})",
                     a.label,
                     b.label,
                     pa.display(),
@@ -194,5 +194,5 @@ pub fn count_files(path: &Path) -> usize {
 }
 
 pub fn ensure_dir(path: &Path) -> Result<()> {
-    std::fs::create_dir_all(path).with_context(|| format!("creando directorio {}", path.display()))
+    std::fs::create_dir_all(path).with_context(|| format!("creating directory {}", path.display()))
 }

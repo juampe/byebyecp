@@ -507,5 +507,5 @@ pub fn hint_missing_dates(store: &Store) -> Result<usize> {
 
 #[allow(dead_code)]
 fn _assert_context<T>(r: Result<T>) -> Result<T> {
-    r.context("fechas")
+    r.context("dates")
 }
