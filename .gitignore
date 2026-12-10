@@ -20,4 +20,5 @@
 Thumbs.db
 .idea/
 .vscode/
-workdir/
+workdir/*
+!workdir/.gitkeep

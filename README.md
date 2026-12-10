@@ -131,6 +131,55 @@ import                2  68.01 KB
 external              3  98.46 KB
 ```
 
+## Agent quickstart
+
+`bbcp` is built to be driven by a coding agent. The repository ships
+[`AGENTS.md`](AGENTS.md) and a
+[skill](.opencode/skills/bye-bye-cloud-photos/SKILL.md) that carry the order of
+operations, the safety rules and the verification steps, so you describe the
+library instead of the pipeline.
+
+All local state lives in `workdir/`, gitignored except for its `.gitkeep`: one
+folder per library with its `bbcp.toml`, database, manifests and quarantine.
+The sources and the album stay wherever they are; nothing of the run leaks
+into the repository.
+
+```bash
+git pull                          # first time: git clone … && cd byebyecp
+cargo build --release
+export PATH="$PWD/target/release:$PATH"
+mkdir -p workdir/<library>
+```
+
+Open [OpenCode](https://opencode.ai) — or any agent that reads `AGENTS.md` — in
+the repository and describe the job in one message:
+
+```text
+I want to consolidate an album.
+
+Sources (read-only until you prove coverage):
+- /mnt/old-drive/DCIM
+- ~/Downloads/takeout-2026/          already extracted
+- ~/Pictures/old-album
+
+Destination album: ~/Pictures/Album
+
+Organisation:
+- one folder per day: YYYY/YYYY-MM-DD
+- lowercase, short extensions (jpeg -> jpg)
+- no recoverable date: _sin-fecha, never guess
+- documents keep their own folder, do not mix them with media
+
+Rules: drop only byte-identical copies, verify before deleting, show me the
+dry run and wait for my confirmation, and leave the sources untouched until
+the album covers them. Two independent backups exist.
+```
+
+The agent then runs `doctor` → `scan` → `sidecars` → `probe` → `fingerprint` →
+`hash` → `group` → `dates` → `plan`, and stops at the dry run until you
+confirm. Mention if the album sits inside ownCloud, Syncthing or Dropbox:
+`doctor` detects it, because deletions only propagate while the client runs.
+
 ## Safety model
 
 ```text
